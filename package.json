@@ -1,0 +1,50 @@
+{
+  "name": "event-management-backend",
+  "version": "1.0.0",
+  "description": "Backend API for Event Management CRM",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed:admin": "node scripts/seedAdmin.js",
+    "face:backfill": "node scripts/backfillFaceDescriptors.js",
+    "members:sync-lets-run": "node scripts/syncLetsRunContacts.js",
+     "assign:expired-guests:dry": "node scripts/assignExpiredEventToGuests.js --dry-run",
+  "assign:expired-guests": "node scripts/assignExpiredEventToGuests.js",
+    "fix:duplicates:dry": "node scripts/fixCrossEditionDuplicates.js",
+    "fix:duplicates": "node scripts/fixCrossEditionDuplicates.js --fix"
+  },
+  "keywords": [
+    "event-management",
+    "crm",
+    "express",
+    "mongodb"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "bcryptjs": "^2.4.3",
+    "@tensorflow/tfjs": "4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@vladmandic/face-api": "^1.7.15",
+    "cloudinary": "^2.11.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "express": "^4.19.2",
+    "express-validator": "^7.2.0",
+    "heic-convert": "^2.1.0",
+    "joi": "^18.2.3",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.5.1",
+    "morgan": "^1.10.0",
+    "multer": "^2.2.0",
+    "nodemailer": "^10.0.9",
+    "pdfkit": "^0.20.2",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.4"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  }
+}
