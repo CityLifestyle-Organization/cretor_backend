@@ -132,10 +132,19 @@ const rateLimit = (req, res, next) =>
 // The plain public form (no ?link=<token>) is opened / closed from the admin
 // panel (Form Links page -> "Public form /form" switch). A "Share Form Link"
 // (?link=<token>) has its own status and is not affected by this switch.
+// The /creator form (?form=creator) has its own "creator" switch.
 const requireLinkWhileClosed = async (req, res, next) => {
   try {
-    // The /creator form has no open / close switch and no share link.
-    if (isCreatorForm(req) || req.query.link || (await isFormOpen("contact"))) return next();
+    // /creator form: opened / closed with its own switch (admin panel -> Contact Book).
+    if (isCreatorForm(req)) {
+      if (await isFormOpen("creator")) return next();
+      return res.status(410).json({
+        success: false,
+        message: "This form is temporarily closed. Please check back soon.",
+      });
+    }
+
+    if (req.query.link || (await isFormOpen("contact"))) return next();
     return res.status(410).json({
       success: false,
       message:
@@ -149,7 +158,8 @@ const requireLinkWhileClosed = async (req, res, next) => {
 // Tells the public page whether to show the form or the "closed" card.
 router.get("/status", async (req, res, next) => {
   try {
-    return res.status(200).json({ success: true, data: { open: await isFormOpen("contact") } });
+    const name = isCreatorForm(req) ? "creator" : "contact";
+    return res.status(200).json({ success: true, data: { open: await isFormOpen(name) } });
   } catch (error) {
     return next(error);
   }

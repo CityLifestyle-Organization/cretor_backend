@@ -4,12 +4,18 @@ const AppError = require("./AppError");
 // Open / close switch of the public forms, set from the admin panel (no code
 // change, no restart).
 //   contact -> /form        (the plain form; "Share Form Link" links have their own status)
+//   creator -> /creator     (the City Lifestyle creator form)
 // Until the admin touches a switch, the default below is used:
 //   contact : open   (PUBLIC_FORM_OPEN=false in .env makes the default closed)
+//   creator : open   (CREATOR_FORM_OPEN=false in .env makes the default closed)
 const FORMS = {
   contact: {
     key: "contactForm",
     defaultOpen: () => String(process.env.PUBLIC_FORM_OPEN || "").trim().toLowerCase() !== "false",
+  },
+  creator: {
+    key: "creatorForm",
+    defaultOpen: () => String(process.env.CREATOR_FORM_OPEN || "").trim().toLowerCase() !== "false",
   },
 };
 
