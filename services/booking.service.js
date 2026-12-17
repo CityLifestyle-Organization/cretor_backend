@@ -10,8 +10,6 @@ const generateQrCode = require("../utils/generateQrCode");
 const uploadImage = require("../utils/localUpload.util");
 const AppError = require("../utils/AppError");
 const eventService = require("./event.service");
-const whatsappService = require("./whatsapp.service");
-const buildRegistrationBodyParams = require("../utils/buildRegistrationBodyParams");
 const generateRegistrationToken = require("../utils/generateRegistrationToken");
 // NEW single-QR invitation flow (see services/invitation.service.js).
 const invitationService = require("./invitation.service");
@@ -49,76 +47,6 @@ const generateBookingNumber = async (eventId, eventCode, session) => {
   );
 
   return `${eventCode}-BK${String(counter.sequence).padStart(3, "0")}`;
-};
-
-// ================= OLD FLOW (KEPT, SWITCHABLE) =================
-// The function below is the OLD "send registration link over WhatsApp"
-// step. It is NOT removed. It runs when
-//   BOOKING_NOTIFICATION_MODE=registration_link
-// The default mode (qr_invite) sends ONE invitation with ONE QR instead
-// -- see services/invitation.service.js and createBooking below.
-// ================= SEND REGISTRATION LINK VIA WHATSAPP (BEST-EFFORT) =================
-// QR codes continue to be generated exactly as before (see the
-// createBooking loop below — untouched), but are intentionally NOT sent
-// over WhatsApp anymore. Instead, the existing public registration link
-// mechanism (utils/generateRegistrationToken.js / buildRegistrationUrl.js
-// via the template's Dynamic URL button — token/URL structure unchanged)
-// is sent to the SAME booking.mobileNumber.
-//
-// Exactly ONE WhatsApp message is sent per booking (not one per ticket):
-// the button param uses the FIRST ticket's registrationToken. All tickets
-// created by this booking share the same bookingId, and the public
-// registration API (getRegistrationDetails) resolves that ticket's
-// bookingId back to the existing Booking.quantity, so opening this single
-// link is enough for the registration page/API to know the full booking
-// quantity — no new field, token, or URL shape is introduced.
-//
-// For quantity = 1 this is identical to the previous per-ticket loop
-// (exactly one ticket, exactly one message). For quantity > 1, this
-// avoids sending multiple different links (and multiple messages) for
-// what is, from the customer's point of view, a single registration.
-//
-// Runs only after the booking + ticket transaction has already
-// committed, and is never allowed to fail the booking: any failure
-// (missing Chatbox config, Chatbox API error, network error) is caught
-// and only logged, never rethrown, so a WhatsApp outage can never turn a
-// successful booking into a failed request.
-const sendRegistrationWhatsAppNotification = async (booking, event, tickets) => {
-  if (!Array.isArray(tickets) || tickets.length === 0) {
-    return;
-  }
-
-  const templateName =
-    String(event.waRegLinkTemplate || "").trim() ||
-    process.env.CHATBOX_REGISTRATION_TEMPLATE_NAME ||
-    "event_registration_link";
-  const templateLanguage =
-    (event.waRegLinkTemplate && String(event.waRegLinkLanguage || "").trim()) ||
-    process.env.CHATBOX_REGISTRATION_TEMPLATE_LANGUAGE ||
-    "en";
-
-  const bodyParams = buildRegistrationBodyParams({ booking, event });
-
-  // Same token every ticket of this booking would otherwise be sent
-  // individually for — using the first one is sufficient since the
-  // registration details API resolves quantity from the booking, not
-  // from which specific ticket the token points to.
-  const primaryTicket = tickets[0];
-
-  try {
-    await whatsappService.sendTemplateMessage({
-      phone: booking.mobileNumber,
-      templateName,
-      languageCode: templateLanguage,
-      bodyParams,
-      buttonParam: buildRegistrationBodyParams.buildRegistrationButtonParam(primaryTicket),
-    });
-  } catch (error) {
-    console.error(
-      `WhatsApp registration notification failed for booking ${booking.bookingNumber}:`,
-      error
-    );
-  }
 };
 
 // post api
@@ -271,18 +199,17 @@ const createBooking = async (data, createdBy) => {
         ? ticketType.allowDates[0]
         : null;
 
-    // ================= NEW: SINGLE QR INVITATION =================
-    // qr_invite mode: this booking gets ONE 8-digit invitationId and
-    // entryMode "single_qr" (one QR for all `quantity` guests).
-    // registration_link mode (OLD flow): both stay unset/"per_ticket".
-    const useQrInvite = invitationService.isQrInviteMode();
-    const invitationId = useQrInvite ? await generateInvitationId(session) : undefined;
+    // ================= SINGLE QR INVITATION =================
+    // Every booking gets ONE 8-digit invitationId and entryMode "single_qr"
+    // (one QR for all `quantity` guests).
+    const invitationId = await generateInvitationId(session);
 
     const booking = await Booking.create(
       [
         {
           bookingNumber,
-          ...(useQrInvite ? { invitationId, entryMode: "single_qr" } : {}),
+          invitationId,
+          entryMode: "single_qr",
           eventId,
           ticketTypeId,
           quantity: bookingQuantity,
@@ -358,25 +285,12 @@ const createBooking = async (data, createdBy) => {
 
     await session.commitTransaction();
 
-    // ================= WHATSAPP REGISTRATION NOTIFICATION (NON-BLOCKING) =================
-    // QR codes were generated above exactly as before, but are NOT sent
-    // over WhatsApp anymore (see sendRegistrationWhatsAppNotification for
-    // details). Only the public registration link is sent, to the same
-    // booking.mobileNumber, after the transaction has already committed —
-    // so a WhatsApp failure can never roll back or fail an
-    // already-successful booking. The response shape below is unchanged.
-    if (useQrInvite) {
-      // NEW: ONE WhatsApp invitation (with the single QR link) per booking,
-      // whether quantity is 1, 2, 3, 4, 5 ... Best-effort, never throws.
-      await invitationService.sendInvitationBestEffort(booking[0], event);
-    } else {
-      // OLD flow (BOOKING_NOTIFICATION_MODE=registration_link): unchanged.
-      await sendRegistrationWhatsAppNotification(
-        booking[0],
-        event,
-        insertedTickets
-      );
-    }
+    // ================= WHATSAPP INVITATION (NON-BLOCKING) =================
+    // ONE WhatsApp invitation (with the single QR link) per booking, whether
+    // quantity is 1, 2, 3 ... Best-effort, never throws, and runs only after
+    // the transaction has committed, so a WhatsApp failure can never fail
+    // an already-successful booking.
+    await invitationService.sendInvitationBestEffort(booking[0], event);
 
     return {
       booking: booking[0],
@@ -409,7 +323,7 @@ const createBooking = async (data, createdBy) => {
 // Since each row goes through createBooking unchanged, every existing
 // createBooking behavior — the transaction, availableCount decrement,
 // amount validation, ticket/QR generation, and the "send the public
-// registration link over WhatsApp" step (sendRegistrationWhatsAppNotification)
+// invitation over WhatsApp" step (sendInvitationBestEffort)
 // — happens exactly the same way for each row as it does for a single
 // manual booking. Nothing about createBooking itself is modified.
 //

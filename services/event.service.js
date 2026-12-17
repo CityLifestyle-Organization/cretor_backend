@@ -10,7 +10,11 @@ const uploadImage = require("../utils/localUpload.util");
 const deleteLocalFile = require("../utils/deleteLocalFile");
 const generateEventCode = require("../utils/generateEventCode");
 const { cleanupAfterEventDelete } = require("./eventCleanup.service");
-const { normalizeVarKeys } = require("../utils/waTemplateVars");
+const {
+  normalizeVarKeys,
+  normalizeTemplateName,
+  normalizeLanguageCode,
+} = require("../utils/waTemplateVars");
 
 // ================= EVENT EXPIRY STATUS SYNC (NO CRON) =================
 // Persists the derived expiry status onto the Event document itself,
@@ -49,7 +53,14 @@ const syncEventExpiryStatus = async (event) => {
 // Optional settings of tab 2 in Create / Edit Event (see event.model.js).
 // Files come from multer `upload.fields` as { image: [file], passBgDesktop: [file], ... }.
 // A body flag  remove<Name>=true  clears one picture (back to the website default).
-const EVENT_IMAGE_KEYS = ["passBgDesktop", "passBgMobile", "passLogo", "rsvpLogo"];
+const EVENT_IMAGE_KEYS = [
+  "passBgDesktop",
+  "passBgMobile",
+  "passLogo",
+  "rsvpLogo",
+  "passAssociationLogos",
+  "passSupporterLogos",
+];
 const firstFile = (files, key) => (files && files[key] && files[key][0]) || null;
 
 // [field name, label used in an error message]
@@ -84,7 +95,9 @@ const WA_VAR_FIELDS = [
 const buildWaSettings = (data = {}, current = {}) => {
   const out = {};
   for (const [field] of WA_TEXT_FIELDS) {
-    out[field] = data[field] !== undefined ? String(data[field] || "").trim() : current[field] || "";
+    // template name -> lowercase, language -> "en" / "en_US" (no accidental capitals)
+    const clean = field.endsWith("Language") ? normalizeLanguageCode : normalizeTemplateName;
+    out[field] = data[field] !== undefined ? clean(data[field]) : current[field] || "";
   }
   for (const [field, label] of WA_VAR_FIELDS) {
     out[field] = data[field] !== undefined ? normalizeVarKeys(data[field], label) : current[field] || "";

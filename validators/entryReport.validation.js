@@ -20,8 +20,8 @@ const getAllEntryReportValidation = [
   // Guest / Crew tab of the Entry Report.
   query("type")
     .optional({ checkFalsy: true })
-    .isIn(["guest", "crew"])
-    .withMessage("Type must be guest or crew"),
+    .isIn(["guest", "crew", "invite"])
+    .withMessage("Type must be guest, crew or invite"),
 
   query("bookingId")
     .optional()

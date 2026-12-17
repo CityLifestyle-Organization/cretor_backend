@@ -99,6 +99,10 @@ app.use("/api/public/invite-card", require("./routes/publicInviteCard.routes"));
 // delete, it just was never mounted, hence every /api/contacts/...
 // request falling through to the 404 handler below)
 app.use("/api/contacts", contactRoutes);
+// "Invitation QR Cards": invitation card + unique QR per guest (separate from Invitation Cards)
+app.use("/api/invite-qr", require("./routes/inviteQr.routes"));
+// Scanner app "Invitation" tab: scan the card QR + choose how many people enter (1-5)
+app.use("/api/invite-scan", require("./routes/inviteScan.routes"));
 app.use("/api/invite-guests", require("./routes/invite.routes"));
 // "Share Form Link" - limited-quantity links to the public contact form
 app.use("/api/form-links", require("./routes/formLink.routes"));
