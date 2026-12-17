@@ -3,6 +3,7 @@
 //
 //   const map = buildEventVarMap({ event, name, guests, invitationId, ... });
 //   resolveWaVars(event.waInvitationVars, DEFAULT_INVITATION_VARS, map)  -> body values in order
+const { normalizeTemplateName, normalizeLanguageCode } = require("./waTemplateVars");
 const {
   formatEventDate,
   formatEventTime,
@@ -54,11 +55,12 @@ const buildEventVarMap = ({
 // Template of one message of the event. kind = "Registration" | "Invitation" | "Reminder" | "InviteCard".
 // Returns { name, language, fromEvent } or null when the event has none (caller uses .env).
 const getEventTemplate = (event, kind) => {
-  const name = String((event && event[`wa${kind}Template`]) || "").trim();
+  // also cleans events saved earlier with capitals
+  const name = normalizeTemplateName(event && event[`wa${kind}Template`]);
   if (!name) return null;
   return {
     name,
-    language: String(event[`wa${kind}Language`] || "").trim() || "en",
+    language: normalizeLanguageCode(event[`wa${kind}Language`]) || "en",
     fromEvent: true,
   };
 };

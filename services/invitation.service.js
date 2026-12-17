@@ -1,6 +1,6 @@
 // services/invitation.service.js
 //
-// NEW "single QR invitation" flow (BOOKING_NOTIFICATION_MODE=qr_invite).
+// "Single QR invitation" flow.
 //
 //  - ONE invitation message per booking, whatever the quantity
 //    (1, 2, 3, 4, 5 ... guests all get the SAME single QR / link).
@@ -8,9 +8,6 @@
 //    at the gate, every guest of that booking is checked in at once
 //    (see services/qr.service.js).
 //
-// The OLD flow (registration link + one QR per ticket) is NOT removed:
-// it is still in booking.service.js / publicRegistration.service.js and
-// is switched back on with BOOKING_NOTIFICATION_MODE=registration_link.
 const BookingTicket = require("../models/bookingTicket.model");
 const Booking = require("../models/booking.model");
 const Event = require("../models/event.model");
@@ -29,17 +26,6 @@ const {
   nameSimilarityScore,
   POSSIBLE_DUPLICATE_THRESHOLD,
 } = require("../utils/nameSimilarity");
-
-// ================= MODE SWITCH =================
-// "qr_invite"         (default) -> NEW: one WhatsApp invitation with one QR link
-// "registration_link"           -> OLD: registration link, one QR per guest
-const getNotificationMode = () =>
-  String(process.env.BOOKING_NOTIFICATION_MODE || "qr_invite").trim().toLowerCase() ===
-  "registration_link"
-    ? "registration_link"
-    : "qr_invite";
-
-const isQrInviteMode = () => getNotificationMode() === "qr_invite";
 
 // ================= SEND THE INVITATION TEMPLATE =================
 // Throws on failure; callers decide whether that is best-effort
@@ -211,6 +197,9 @@ const getPublicInvitation = async (invitationId) => {
         mobile: event.eventImages?.passBgMobile?.url || "",
       },
       passLogo: event.eventImages?.passLogo?.url || "",
+      // "In association with" / "Supported by" logo strips of THIS event. "" = the website default.
+      passAssociationLogos: event.eventImages?.passAssociationLogos?.url || "",
+      passSupporterLogos: event.eventImages?.passSupporterLogos?.url || "",
       date: buildInvitationBodyParams.formatEventDate(event.startDateTime),
       time: buildInvitationBodyParams.formatEventTime(event.startDateTime),
       venueName: event.venueName,
@@ -222,8 +211,6 @@ const getPublicInvitation = async (invitationId) => {
 };
 
 module.exports = {
-  getNotificationMode,
-  isQrInviteMode,
   sendInvitationMessage,
   sendInvitationBestEffort,
   getPublicInvitation,

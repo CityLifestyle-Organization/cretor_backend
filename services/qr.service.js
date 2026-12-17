@@ -5,6 +5,10 @@ const Booking = require("../models/booking.model");
 const Event = require("../models/event.model");
 const AppError = require("../utils/AppError");
 const faceService = require("./faceRecognition.service");
+// Unique QR of "Invitation QR Cards" (8-digit value).
+const inviteCardQrService = require("./inviteCardQr.service");
+// These QRs need a people count (1-5), so they are scanned in the app's "Invitation" tab.
+const INVITE_QR_USE_OTHER_TAB = "This is an Invitation card QR. Please scan it in the Invitation tab.";
 
 // TEMPORARY (testing only): set QR_TEST_MODE=true in the server env to skip
 // the "event inactive" / "event ended" checks while testing scans.
@@ -63,6 +67,11 @@ const verifyQr = async ({ qrToken }) => {
   // ==========================
   // 1. Verify QR (Invitation ID or signed token)
   // ==========================
+  // Invitation QR Cards (unique QR under the card).
+  if (await inviteCardQrService.isInviteQr(qrToken)) {
+    throw new AppError(INVITE_QR_USE_OTHER_TAB, 400);
+  }
+
   const payload = { ticketNumber: await resolveTicketNumber(qrToken) };
 
   // ==========================
@@ -201,6 +210,11 @@ const verifyQr = async ({ qrToken }) => {
 //    the rest stay "Active", so the SAME QR works again later for them.
 const checkInQr = async ({ qrToken, scannedBy, guests, askGuests }) => {
   // 1. Verify QR (Invitation ID or signed token)
+  // Invitation QR Cards (unique QR under the card).
+  if (await inviteCardQrService.isInviteQr(qrToken)) {
+    throw new AppError(INVITE_QR_USE_OTHER_TAB, 400);
+  }
+
   const payload = { ticketNumber: await resolveTicketNumber(qrToken) };
 
   // 2. Find Ticket
@@ -438,6 +452,11 @@ const UNDO_WINDOW_MS =
   (Number(process.env.QR_UNDO_WINDOW_MINUTES) || 15) * 60 * 1000;
 
 const undoCheckInQr = async ({ qrToken, guests }) => {
+  // Invitation QR Cards (unique QR under the card).
+  if (await inviteCardQrService.isInviteQr(qrToken)) {
+    throw new AppError(INVITE_QR_USE_OTHER_TAB, 400);
+  }
+
   const ticketNumber = await resolveTicketNumber(qrToken);
 
   const ticket = await BookingTicket.findOne({ ticketNumber }).populate({

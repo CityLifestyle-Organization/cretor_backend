@@ -1,3 +1,6 @@
+const fs = require("fs");
+const path = require("path");
+const { UPLOAD_ROOT } = require("../config/uploadPaths");
 const AppError = require("../utils/AppError");
 const formatWhatsappPhoneNumber = require("../utils/formatWhatsappPhoneNumber");
 
@@ -98,7 +101,61 @@ if (!response.ok) {
   );
 }
 
+  // HTTP success only means the request was accepted, not delivered. Logged so a
+  // message that shows "sent" but never arrives can be traced in Chatbox.
+  console.log("CHATBOX RESPONSE:", payload.to, payload.template?.name || payload.type, JSON.stringify(data));
+
   return data;
+};
+
+// ================= UPLOAD MEDIA =================
+// Uploads the image to Chatbox and returns its media id, so WhatsApp does not
+// have to download it from our server. Chatbox wants the file in a field
+// called "sheet" and answers { response: { id } }.
+const uploadMedia = async (buffer, type = "image/jpeg") => {
+  const { baseUrl, apiKey, phoneNumberId } = getChatboxConfig();
+
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("sheet", new Blob([buffer], { type }), type === "image/png" ? "card.png" : "card.jpg");
+
+  let response;
+  try {
+    response = await fetch(`${baseUrl}/${phoneNumberId}/media`, {
+      method: "POST",
+      headers: { apikey: apiKey },
+      body: form,
+    });
+  } catch (error) {
+    throw new AppError(`Failed to reach Chatbox WhatsApp API: ${error.message}`, 502);
+  }
+
+  const data = await response.json().catch(() => null);
+  const mediaId = data?.response?.id;
+
+  if (!response.ok || !mediaId) {
+    console.error("CHATBOX MEDIA ERROR:", response.status, JSON.stringify(data));
+    throw new AppError("Could not upload the image to Chatbox.", 502);
+  }
+
+  return mediaId;
+};
+
+// An image saved on this server is read from disk and uploaded to Chatbox
+// (WhatsApp could not download it from our link). Other links stay links.
+const toImage = async (imageUrl) => {
+  const link = String(imageUrl).trim();
+  const match = link.match(/\/uploads\/([^?#]+)\.(png|jpe?g)(?:[?#]|$)/i);
+
+  if (match) {
+    const file = path.resolve(UPLOAD_ROOT, `${match[1]}.${match[2]}`);
+    if (file.startsWith(path.resolve(UPLOAD_ROOT) + path.sep) && fs.existsSync(file)) {
+      const type = match[2].toLowerCase() === "png" ? "image/png" : "image/jpeg";
+      return { id: await uploadMedia(fs.readFileSync(file), type) };
+    }
+  }
+
+  return { link };
 };
 
 // ================= SEND IMAGE MESSAGE =================
@@ -159,6 +216,7 @@ const sendMediaTemplateMessage = async ({
   templateName,
   languageCode,
   imageUrl,
+  imageBuffer, // JPG bytes: uploaded to Chatbox and sent by id instead of a link
   bodyParams = [],
 }) => {
   if (!phone || !String(phone).trim()) {
@@ -173,9 +231,13 @@ const sendMediaTemplateMessage = async ({
     throw new AppError("WhatsApp template message requires a languageCode.", 400);
   }
 
-  if (!imageUrl || !String(imageUrl).trim()) {
+  if (!imageBuffer && (!imageUrl || !String(imageUrl).trim())) {
     throw new AppError("WhatsApp template message requires an imageUrl for the header.", 400);
   }
+
+  const image = imageBuffer
+    ? { id: await uploadMedia(imageBuffer) }
+    : await toImage(imageUrl);
 
   const payload = {
     messaging_product: "whatsapp",
@@ -193,9 +255,7 @@ const sendMediaTemplateMessage = async ({
           parameters: [
             {
               type: "image",
-              image: {
-                link: String(imageUrl).trim(),
-              },
+              image,
             },
           ],
         },

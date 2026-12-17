@@ -1,4 +1,5 @@
 const Event = require("../models/event.model.js");
+const InviteCardQr = require("../models/inviteCardQr.model.js");
 const { notRunEvent } = require("../utils/runEvent");
 const Booking = require("../models/booking.model.js");
 const BookingTicket = require("../models/bookingTicket.model.js");
@@ -543,6 +544,24 @@ const getCrewCounts = async (eventId) => {
     return { ...counts, passSent, checkedIn, notCheckedIn };
 };
 
+// Invitation QR Cards (card + unique QR sent on WhatsApp, scanned in the app's
+// "Invitation" tab). A card has no event of its own, so these numbers are the
+// same for every event: cards sent, cards scanned, people who came in on them
+// (radio 1-5 chosen at the gate) and cards not scanned yet.
+const getInviteCounts = async () => {
+    const [sent, scanned, notScanned, people] = await Promise.all([
+        InviteCardQr.countDocuments({ status: "sent" }),
+        InviteCardQr.countDocuments({ scannedAt: { $ne: null } }),
+        InviteCardQr.countDocuments({ status: "sent", scannedAt: null }),
+        InviteCardQr.aggregate([
+            { $match: { scannedAt: { $ne: null } } },
+            { $group: { _id: null, people: { $sum: "$guestsCount" } } },
+        ]),
+    ]);
+
+    return { sent, scanned, notScanned, people: people[0]?.people || 0 };
+};
+
 // Dashboard Summary
 // `requestedEventId` (optional): lets the dashboard's own Event selector
 // show any ONE non-deleted event on demand — active or inactive/expired —
@@ -582,6 +601,7 @@ const getCrewCounts = async (eventId) => {
             scannedEntries: 0,
             registeredNotScanned: 0,
             crew: await getCrewCounts(null),
+            invite: await getInviteCounts(),
         };
     }
 
@@ -591,6 +611,7 @@ const getCrewCounts = async (eventId) => {
     // Attendance reminder answers (Yes / No / No response) for this event.
     const rsvp = await getRsvpSummary(activeEvent._id);
     const crew = await getCrewCounts(activeEvent._id);
+    const invite = await getInviteCounts();
 
     const todayBooking = await getTodayBooking(activeEvent._id);
     const todayPassResult = await getTodayPassBooking(activeEvent._id);
@@ -623,6 +644,7 @@ const getCrewCounts = async (eventId) => {
         quantityWiseBookings,
         rsvp,
         crew,
+        invite,
         ...dashboardCounts,
     };
 };

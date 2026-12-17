@@ -99,7 +99,24 @@ const resolveWaVars = (keysText, defaults, map) => {
   });
 };
 
+// WhatsApp template names are lowercase (a-z, 0-9, _). Whatever is typed (or an old event saved
+// with capitals) is turned into that: "Event_Invitation " -> "event_invitation".
+const normalizeTemplateName = (value) =>
+  String(value || "").trim().replace(/\s+/g, "_").toLowerCase();
+
+// Language code: "EN" / "En" -> "en"; the region part keeps the form WhatsApp needs ("en_us" -> "en_US").
+const normalizeLanguageCode = (value) => {
+  const raw = String(value || "").trim().replace(/-/g, "_");
+  if (!raw) return "";
+  const [lang, region, ...rest] = raw.split("_");
+  const out = [lang.toLowerCase()];
+  if (region) out.push(region.toUpperCase());
+  return [...out, ...rest].join("_");
+};
+
 module.exports = {
+  normalizeTemplateName,
+  normalizeLanguageCode,
   WA_VAR_KEYS,
   DEFAULT_REGISTRATION_VARS,
   DEFAULT_REGISTRATION_EVENT_VARS,

@@ -122,12 +122,16 @@ const eventSchema = new mongoose.Schema(
     // Pass (/ticket) and Yes / No page (/rsvp) pictures. Empty = the website's default.
     //   passBgDesktop / passBgMobile -> background behind the pass (mobile empty = desktop)
     //   passLogo                     -> logo at the top of the pass
-    //   rsvpLogo                     -> logo at the top of the Yes / No page
+    //   passAssociationLogos         -> "In association with" logos strip on the pass
+//   passSupporterLogos           -> "Supported by" logos strip on the pass
+//   rsvpLogo                     -> logo at the top of the Yes / No page
     eventImages: {
       passBgDesktop: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
       passBgMobile: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
       passLogo: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
       rsvpLogo: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
+      passAssociationLogos: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
+      passSupporterLogos: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
     },
     termsConditions: {
       type: String,
