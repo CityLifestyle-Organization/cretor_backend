@@ -562,7 +562,7 @@ const importMembers = async (
 // ================= LIST =================
 const MOVED_FILTERS = ["inGuestList", "notInGuestList"];
 const FIX_TYPES = ["invalid", "duplicate"];
-const SORTABLE = ["name", "mobile", "profession", "companyName", "city", "createdAt"];
+const SORTABLE = ["name", "mobile", "email", "profession", "companyName", "designation", "area", "city", "state", "createdAt"];
 
 // An edition is "current" while its event still exists, is switched on and
 // has not ended - the same rule the frontend uses for the active-edition
@@ -1425,8 +1425,11 @@ const buildExportRows = async (query = {}) => {
     .filter((id) => mongoose.Types.ObjectId.isValid(id));
   if (ids.length > 0) filter._id = { $in: ids };
 
+  // Same order as the screen: Full Name A -> Z unless another column is sorted.
+  const exportSortBy = SORTABLE.includes(query.sortBy) ? query.sortBy : "name";
+  const exportSortDir = query.sortOrder === "desc" ? -1 : 1;
   const members = await Member.find(filter)
-    .sort({ name: 1, _id: 1 })
+    .sort({ [exportSortBy]: exportSortDir, name: 1, _id: 1 })
     .collation({ locale: "en", strength: 2 })
     .lean();
 

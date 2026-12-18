@@ -65,6 +65,14 @@ const importMembers = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "File is required" });
     }
 
+    // Import is CSV only (Excel: File -> Save As -> CSV UTF-8).
+    if (!/\.csv$/i.test(req.file.originalname || "")) {
+      return res.status(400).json({
+        success: false,
+        message: "Only .csv files can be imported. In Excel use File -> Save As -> CSV (UTF-8).",
+      });
+    }
+
     const dryRun = String(req.query.dryRun || "") === "true";
     // ?mode=all saves every row (duplicate / invalid ones flagged "Needs Fix").
     const mode = String(req.query.mode || "") === "all" ? "all" : "valid";
