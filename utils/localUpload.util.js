@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const sharp = require("sharp");
+const AppError = require("./AppError");
 const { UPLOAD_ROOT, PUBLIC_BASE_URL, FOLDER_MAP } = require("../config/uploadPaths");
 
 const MIME_TO_EXT = {
@@ -82,6 +83,12 @@ const uploadToLocal = async (input, folder, resourceType = "image", extraOptions
 
   if (!Buffer.isBuffer(buffer)) {
     throw new Error("uploadToLocal: no valid file buffer provided.");
+  }
+
+  // An empty file (0 bytes) would crash sharp with "Input Buffer is empty".
+  // Give the person a clear message instead.
+  if (buffer.length === 0) {
+    throw new AppError("The photo was empty. Please choose the photo again and submit.", 400);
   }
 
   const subfolder = FOLDER_MAP[folder] || sanitizeSegment(String(folder).split("/").pop() || "misc");

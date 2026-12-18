@@ -670,6 +670,52 @@ const submissionReferences = (data, link) => {
   return out;
 };
 
+// The person is ALREADY in the Contact Book (for example saved from Parv / Let's Run /
+// another form) and submits this form again. Everything this form asks that the saved
+// member does not have yet is ADDED to that same member - EMPTY fields only, an existing
+// value is never overwritten. Also adds the profile photo when the member has none.
+// `extraSet` = changes the caller wants in the same update (for example the app tag).
+const fillEmptyMemberFields = async (local, data, files = null, extraSet = {}) => {
+  const member = await Member.findOne({ mobile: local, mobileStatus: "valid" }).lean();
+  if (!member) return;
+
+  const set = { ...extraSet };
+  const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const fill = (field, value) => {
+    const v = clean(value);
+    if (!clean(member[field]) && v && v !== "-") set[field] = v;
+  };
+
+  const insta = normalizeInstagramId(data.instagramId);
+  if (!clean(member.instagramId) && insta && isValidInstagramId(insta)) set.instagramId = insta;
+
+  fill("email", String(data.email || "").toLowerCase());
+  fill("companyName", data.companyName);
+  fill("designation", data.designation);
+  fill("address", data.address);
+  fill("area", data.area);
+
+  if (!clean(member.profession) && data.companyCategory) {
+    const category = await CompanyCategory.findById(data.companyCategory).select("name").lean();
+    if (category?.name) set.profession = category.name;
+  }
+
+  // Profile photo: only when the saved member has no photo yet.
+  const photo = files && files.profileImage && files.profileImage[0];
+  if (photo && !clean(member.profileImage)) {
+    try {
+      const uploadImage = require("../utils/localUpload.util");
+      const result = await uploadImage(photo, "event-management/contacts", "image");
+      set.profileImage = result.url;
+      set.profileImagePublicId = result.public_id;
+    } catch (error) {
+      console.error("Public form: could not save photo for existing member:", error.message);
+    }
+  }
+
+  if (Object.keys(set).length) await Member.updateOne({ _id: member._id }, { $set: set });
+};
+
 // Same number already in the Contact Book: nothing new is added. ONLY when
 // the submission brings a Reference name the member does not have yet, that
 // name is joined to the member's References (case-insensitive, no repeats).
@@ -706,6 +752,7 @@ const addToContactBookIfMissing = async (data, link = null, files = null) => {
       await saveAsMember(data, link, files);
     } else {
       await mergeReferencesIntoMember(local, submissionReferences(data, link));
+      await fillEmptyMemberFields(local, data, files);
     }
   } catch (error) {
     console.error("Public form: could not add to Contact Book:", error.message);
@@ -726,24 +773,14 @@ const saveCreatorToContactBook = async (data, files = null) => {
   if (inContactBook) {
     await mergeReferencesIntoMember(local, submissionReferences(data, null));
     const member = await Member.findOne({ mobile: local, mobileStatus: "valid" })
-      .select("sources instagramId email companyName")
+      .select("sources")
       .lean();
     const current = member?.sources && member.sources.length ? member.sources : [require("../config/appTag").APP_TAG];
-    if (member) {
-      const set = {};
-      if (!current.includes("creator")) set.sources = [...current, "creator"];
+    const extraSet = current.includes("creator") ? {} : { sources: [...current, "creator"] };
 
-      // The person is already in the Contact Book (for example from Parv), but the creator
-      // form asks for more (Instagram link ...). Fill what is still EMPTY - never overwrite.
-      const insta = normalizeInstagramId(data.instagramId);
-      if (!member.instagramId && insta && isValidInstagramId(insta)) set.instagramId = insta;
-      const email = String(data.email || "").trim().toLowerCase();
-      if (!member.email && email) set.email = email;
-      const company = String(data.companyName || "").trim();
-      if (!member.companyName && company) set.companyName = company;
-
-      if (Object.keys(set).length) await Member.updateOne({ _id: member._id }, { $set: set });
-    }
+    // Already in the Contact Book (Parv / Let's Run ...): add what this form asks and the
+    // member does not have yet (Instagram, address, area, designation, company, photo ...).
+    await fillEmptyMemberFields(local, data, files, extraSet);
     return;
   }
   await saveAsMember(data, null, files, "City Lifestyle", ["creator"]);
