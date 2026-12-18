@@ -11,6 +11,7 @@ const AppError = require("../utils/AppError");
 const Contact = require("../models/contact.model");
 const Member = require("../models/member.model");
 const { normalizeMobileNumber } = require("../utils/normalizeMobileNumber");
+const { normalizeInstagramId, isValidInstagramId } = require("../utils/normalizeInstagramId");
 const { personsOf } = require("../utils/persons");
 const contactService = require("./contact.service");
 const memberService = require("./member.service");
@@ -725,11 +726,23 @@ const saveCreatorToContactBook = async (data, files = null) => {
   if (inContactBook) {
     await mergeReferencesIntoMember(local, submissionReferences(data, null));
     const member = await Member.findOne({ mobile: local, mobileStatus: "valid" })
-      .select("sources")
+      .select("sources instagramId email companyName")
       .lean();
     const current = member?.sources && member.sources.length ? member.sources : [require("../config/appTag").APP_TAG];
-    if (member && !current.includes("creator")) {
-      await Member.updateOne({ _id: member._id }, { $set: { sources: [...current, "creator"] } });
+    if (member) {
+      const set = {};
+      if (!current.includes("creator")) set.sources = [...current, "creator"];
+
+      // The person is already in the Contact Book (for example from Parv), but the creator
+      // form asks for more (Instagram link ...). Fill what is still EMPTY - never overwrite.
+      const insta = normalizeInstagramId(data.instagramId);
+      if (!member.instagramId && insta && isValidInstagramId(insta)) set.instagramId = insta;
+      const email = String(data.email || "").trim().toLowerCase();
+      if (!member.email && email) set.email = email;
+      const company = String(data.companyName || "").trim();
+      if (!member.companyName && company) set.companyName = company;
+
+      if (Object.keys(set).length) await Member.updateOne({ _id: member._id }, { $set: set });
     }
     return;
   }
