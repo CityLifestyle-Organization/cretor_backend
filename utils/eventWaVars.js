@@ -12,6 +12,20 @@ const {
 } = require("./buildInvitationBodyParams");
 const { formatEventDate: formatLongDate } = require("./buildReminderBodyParams");
 
+// "11th December 2026" (Indian time)
+const formatOrdinalDate = (value) => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).formatToParts(new Date(value));
+  const get = (type) => parts.find((p) => p.type === type)?.value || "";
+  const day = Number(get("day"));
+  const suffix = day > 3 && day < 21 ? "th" : ["th", "st", "nd", "rd"][day % 10] || "th";
+  return `${day}${suffix} ${get("month")} ${get("year")}`;
+};
+
 const safeInvitationUrl = (invitationId) => {
   if (!invitationId) return "";
   try {
@@ -39,6 +53,10 @@ const buildEventVarMap = ({
     date: hasStart ? formatEventDate(event.startDateTime) : "",
     longDate: hasStart ? formatLongDate(event.startDateTime) : "",
     time: hasStart ? formatEventTime(event.startDateTime) : "",
+    ordinalDate: hasStart ? formatOrdinalDate(event.startDateTime) : "",
+    timeRange: hasStart
+      ? [event.startDateTime, event.endDateTime].filter(Boolean).map(formatEventTime).join(" – ")
+      : "",
     venue,
     venueName: event.venueName || "",
     address: event.address || "",

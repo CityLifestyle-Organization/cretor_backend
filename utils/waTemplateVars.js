@@ -18,6 +18,8 @@ const WA_VAR_KEYS = [
   { key: "date", label: "Date 13-12-2026" },
   { key: "longDate", label: "Date 13 December 2026" },
   { key: "time", label: "Start time" },
+  { key: "ordinalDate", label: "Date 11th December 2026" },
+  { key: "timeRange", label: "Start - end time" },
   { key: "venue", label: "Venue name + address" },
   { key: "venueName", label: "Venue name only" },
   { key: "address", label: "Address only" },

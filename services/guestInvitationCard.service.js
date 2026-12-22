@@ -3,7 +3,8 @@
 // Guest List -> select guests -> "Send Invitation Card".
 // Sends the already-approved WhatsApp template "invition_card_template":
 //   image header = the invitation card design with the guest's NAME on it
-//   body {{1}}   = guest name
+//   body {{1}}.. = the event's "Guest List invitation card" variables
+//                  (Create / Edit Event, tab 2); blank = {{1}} guest name only
 // (the same card + template shape the Invitation Cards page uses).
 //
 // .env (optional - the default is the template name below):
@@ -81,7 +82,9 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
       const own = event ? getEventTemplate(event, "GuestCard") : null;
       const templateName = own ? own.name : envTemplateName;
       const languageCode = own ? own.language : envLanguageCode;
-      const bodyParams = own
+      // Variables apply even when the template name is blank on the event
+      // (= default template). Blank variables = {{1}} guest name only.
+      const bodyParams = event
         ? resolveWaVars(
             event.waGuestCardVars,
             DEFAULT_GUEST_CARD_VARS,
