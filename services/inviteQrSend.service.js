@@ -49,7 +49,8 @@ const getTemplate = async () => {
     language: String(
       process.env.CHATBOX_INVITE_QR_CARD_TEMPLATE_LANGUAGE || process.env.CHATBOX_INVITE_CARD_TEMPLATE_LANGUAGE || "en"
     ).trim(),
-    event: null,
+    // Same template as Invite Cards -> same event variables. A separate QR template keeps name only.
+    event: String(process.env.CHATBOX_INVITE_QR_CARD_TEMPLATE_NAME || "").trim() ? null : event,
   };
 };
 

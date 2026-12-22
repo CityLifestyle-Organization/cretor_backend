@@ -252,7 +252,9 @@ const getTemplate = async () => {
   if (own) {
     return { name: own.name, language: own.language, textOnly: false, event };
   }
-  return getEnvTemplate();
+  // Card template from .env: the event's variables still apply (blank = name only).
+  const env = getEnvTemplate();
+  return env.textOnly ? env : { ...env, event };
 };
 
 // WhatsApp rejects a body variable that is empty, has newlines/tabs, or has
