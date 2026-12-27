@@ -147,7 +147,7 @@ const uploadMedia = async (buffer, type = "image/jpeg") => {
     if (response.ok && mediaId) return mediaId;
 
     console.error("CHATBOX MEDIA ERROR:", field, response.status, raw.slice(0, 1000));
-    reason = `HTTP ${response.status} ${raw.slice(0, 120)}`;
+    reason += `[${field}: HTTP ${response.status} ${raw.replace(/"statusCode":\d+,/, "").slice(0, 55)}] `;
   }
 
   throw new AppError(`Could not upload the image to Chatbox. ${reason}`, 502);
