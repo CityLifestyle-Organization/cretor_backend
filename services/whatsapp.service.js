@@ -159,7 +159,8 @@ const toImage = async (imageUrl) => {
   const link = String(imageUrl).trim();
   const match = link.match(/\/uploads\/([^?#]+)\.(png|jpe?g)(?:[?#]|$)/i);
 
-  if (match) {
+  // CHATBOX_SEND_BY_LINK=true: skip the upload, WhatsApp downloads from our link.
+  if (match && process.env.CHATBOX_SEND_BY_LINK !== "true") {
     const file = path.resolve(UPLOAD_ROOT, `${match[1]}.${match[2]}`);
     if (file.startsWith(path.resolve(UPLOAD_ROOT) + path.sep) && fs.existsSync(file)) {
       const type = match[2].toLowerCase() === "png" ? "image/png" : "image/jpeg";
