@@ -115,30 +115,42 @@ if (!response.ok) {
 const uploadMedia = async (buffer, type = "image/jpeg") => {
   const { baseUrl, apiKey, phoneNumberId } = getChatboxConfig();
 
-  const form = new FormData();
-  form.append("messaging_product", "whatsapp");
-  form.append("sheet", new Blob([buffer], { type }), type === "image/png" ? "card.png" : "card.jpg");
+  // Try the "sheet" field first, then Meta's standard "file" field.
+  let reason = "";
 
-  let response;
-  try {
-    response = await fetch(`${baseUrl}/${phoneNumberId}/media`, {
-      method: "POST",
-      headers: { apikey: apiKey },
-      body: form,
-    });
-  } catch (error) {
-    throw new AppError(`Failed to reach Chatbox WhatsApp API: ${error.message}`, 502);
+  for (const field of ["sheet", "file"]) {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append(field, new Blob([buffer], { type }), type === "image/png" ? "card.png" : "card.jpg");
+
+    let response;
+    try {
+      response = await fetch(`${baseUrl}/${phoneNumberId}/media`, {
+        method: "POST",
+        headers: { apikey: apiKey },
+        body: form,
+      });
+    } catch (error) {
+      throw new AppError(`Failed to reach Chatbox WhatsApp API: ${error.message}`, 502);
+    }
+
+    const raw = await response.text().catch(() => "");
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      // not JSON (e.g. an HTML error page)
+    }
+
+    // Chatbox style { response: { id } } or Meta style { id }
+    const mediaId = data?.response?.id || data?.id;
+    if (response.ok && mediaId) return mediaId;
+
+    console.error("CHATBOX MEDIA ERROR:", field, response.status, raw.slice(0, 1000));
+    reason = `HTTP ${response.status} ${raw.slice(0, 120)}`;
   }
 
-  const data = await response.json().catch(() => null);
-  const mediaId = data?.response?.id;
-
-  if (!response.ok || !mediaId) {
-    console.error("CHATBOX MEDIA ERROR:", response.status, JSON.stringify(data));
-    throw new AppError("Could not upload the image to Chatbox.", 502);
-  }
-
-  return mediaId;
+  throw new AppError(`Could not upload the image to Chatbox. ${reason}`, 502);
 };
 
 // An image saved on this server is read from disk and uploaded to Chatbox
