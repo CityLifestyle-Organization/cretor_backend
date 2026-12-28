@@ -108,12 +108,41 @@ if (!response.ok) {
   return data;
 };
 
+// With META_WHATSAPP_TOKEN in .env, upload straight to Meta. The message itself
+// is still sent through Chatbox. Returns null so the caller can try Chatbox.
+const uploadToMeta = async (buffer, type, phoneNumberId) => {
+  const token = (process.env.META_WHATSAPP_TOKEN || "").trim();
+  if (!token) return null;
+
+  try {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("file", new Blob([buffer], { type }), type === "image/png" ? "card.png" : "card.jpg");
+
+    const response = await fetch(`https://graph.facebook.com/v23.0/${phoneNumberId}/media`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+    const data = await response.json().catch(() => null);
+    if (response.ok && data?.id) return data.id;
+
+    console.error("META MEDIA ERROR:", response.status, JSON.stringify(data));
+  } catch (error) {
+    console.error("META MEDIA ERROR:", error.message);
+  }
+  return null;
+};
+
 // ================= UPLOAD MEDIA =================
 // Uploads the image to Chatbox and returns its media id, so WhatsApp does not
 // have to download it from our server. Chatbox wants the file in a field
 // called "sheet" and answers { response: { id } }.
 const uploadMedia = async (buffer, type = "image/jpeg") => {
   const { baseUrl, apiKey, phoneNumberId } = getChatboxConfig();
+
+  const metaId = await uploadToMeta(buffer, type, phoneNumberId);
+  if (metaId) return metaId;
 
   // Try the "sheet" field first, then Meta's standard "file" field.
   let reason = "";
