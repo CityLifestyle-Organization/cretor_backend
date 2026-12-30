@@ -79,7 +79,7 @@ const memberSchema = new mongoose.Schema(
     // Where the contact comes from: "cl" = Parv, "creator" = City Lifestyle, "lr" = Let's Run,
     // "cafe" = Achieve. The SAME number in two apps has both tags. A member
     // saved before this field existed (no value) belongs to THIS app (APP_TAG).
-    sources: { type: [{ type: String, enum: ["cl", "lr", "cafe", "creator", "sparkle"] }], default: () => [require("../config/appTag").APP_TAG] },
+    sources: { type: [{ type: String, enum: ["cl", "lr", "cafe", "creator", "sparkle", "sufi"] }], default: () => [require("../config/appTag").APP_TAG] },
     // Mark the rows seen by the last full sync of each other app.
     clSyncStamp: { type: String, default: "" },
     lrSyncStamp: { type: String, default: "" },

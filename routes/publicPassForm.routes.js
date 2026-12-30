@@ -1,0 +1,58 @@
+// PUBLIC (no login) "/form": fill it and the pass is made at once.
+const express = require("express");
+const router = express.Router();
+
+const publicRateLimit = require("../middlewares/publicRateLimit.middleware");
+const AppError = require("../utils/AppError");
+const { isFormOpen } = require("../utils/formSwitch");
+const { toLocalMobileNumber } = require("../utils/normalizeMobileNumber");
+const passFormService = require("../services/passForm.service");
+
+const requireOpen = async (req, res, next) => {
+  try {
+    if (await isFormOpen("pass")) return next();
+    return next(new AppError("This form is closed.", 410));
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const limit = publicRateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: Number(process.env.PASS_FORM_LIMIT_PER_HOUR) || 60,
+});
+
+const clean = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+
+router.get("/", requireOpen, async (req, res, next) => {
+  try {
+    return res.json({ success: true, data: await passFormService.getInfo() });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/", requireOpen, limit, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    // Honeypot: only bots fill the hidden field.
+    if (clean(body.website)) return res.status(201).json({ success: true, data: { status: "received" } });
+
+    const fullName = clean(body.fullName);
+    const mobile = toLocalMobileNumber(clean(body.whatsappNumber));
+    const entryType = clean(body.entryType);
+    const reference = clean(body.reference);
+
+    if (!fullName || fullName.length > 80) throw new AppError("Please enter your full name.", 400);
+    if (!mobile) throw new AppError("Please enter a valid 10 digit WhatsApp number.", 400);
+    if (!["Single", "Couple"].includes(entryType)) throw new AppError("Please choose an Entry Type.", 400);
+    if (!reference || reference.length > 60) throw new AppError("Please enter a reference.", 400);
+
+    const data = await passFormService.submit({ fullName, mobile, entryType, reference });
+    return res.status(201).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+module.exports = router;

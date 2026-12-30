@@ -9,6 +9,10 @@ const AppError = require("./AppError");
 //   contact : open   (PUBLIC_FORM_OPEN=false in .env makes the default closed)
 //   creator : open   (CREATOR_FORM_OPEN=false in .env makes the default closed)
 const FORMS = {
+  pass: {
+    key: "passForm",
+    defaultOpen: () => String(process.env.PASS_FORM_OPEN || "").trim().toLowerCase() !== "false",
+  },
   contact: {
     key: "contactForm",
     defaultOpen: () => String(process.env.PUBLIC_FORM_OPEN || "").trim().toLowerCase() !== "false",

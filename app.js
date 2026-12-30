@@ -90,6 +90,8 @@ app.use("/api/public/registration", publicRegistrationRoutes);
 app.use("/api/public/invitation", publicInvitationRoutes);
 // Public contact form (/city-lifestyle) - no login, rate-limited
 app.use("/api/public/contact", publicContactRoutes);
+// Public "/form": instant pass - no login, rate-limited
+app.use("/api/public/pass-form", require("./routes/publicPassForm.routes"));
 // Attendance reminder Yes / No pages (/rsvp/yes/:token, /rsvp/no/:token) - no login
 app.use("/api/public/rsvp", publicRsvpRoutes);
 // Guest card link (/guest-card): guest uploads a photo + types a name, downloads the card - no login

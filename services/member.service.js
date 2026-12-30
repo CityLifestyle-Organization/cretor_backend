@@ -643,7 +643,7 @@ const getGuestListPresence = async (activeEventIds = []) => {
 // ones saved before tags existed (no `sources`).
 // "creator" = the City Lifestyle tag (own app, own database, see config/appTag.js).
 const CREATOR_TAG = "creator";
-const SOURCE_TAGS = [...new Set([...contactSync.ALL_TAGS, CREATOR_TAG])];
+const SOURCE_TAGS = [...new Set([...contactSync.ALL_TAGS, CREATOR_TAG, "sufi"])];
 
 const sourceFilter = (tag) =>
   tag === contactSync.SELF
@@ -782,7 +782,7 @@ const getAllMembers = async (query = {}) => {
   // Numbers on the All / Not in Guest List / In Guest List tabs (whole
   // directory, independent of search and other filters).
   // Blocked members are left out of every tab except "Blocked".
-  const [all, inGuestList, invalidCount, duplicateCount, blockedCount, clCount, lrCount, cafeCount, creatorCount, sparkleCount] = await Promise.all([
+  const [all, inGuestList, invalidCount, duplicateCount, blockedCount, clCount, lrCount, cafeCount, creatorCount, sparkleCount, sufiCount] = await Promise.all([
     Member.countDocuments(notBlocked),
     Member.countDocuments({
       ...notBlocked,
@@ -799,6 +799,7 @@ const getAllMembers = async (query = {}) => {
     Member.countDocuments({ ...notBlocked, ...sourceFilter("cafe") }),
     Member.countDocuments({ ...notBlocked, ...sourceFilter(CREATOR_TAG) }),
     Member.countDocuments({ ...notBlocked, ...sourceFilter("sparkle") }),
+    Member.countDocuments({ ...notBlocked, ...sourceFilter("sufi") }),
   ]);
   const needsFix = invalidCount + duplicateCount;
 
@@ -833,6 +834,7 @@ const getAllMembers = async (query = {}) => {
       cafe: cafeCount,
       creator: creatorCount,
       sparkle: sparkleCount,
+      sufi: sufiCount,
     },
     // which apps are connected: { cl, lr, cafe } (this app is always true)
     connected: contactSync.connectedSystems(),
@@ -1353,7 +1355,7 @@ const deleteMember = async (id) => {
   // A contact of another app only: it belongs there - delete it there.
   // This app's own tag only (APP_TAG). Contacts copied from another app are read-only here.
   const SELF = contactSync.SELF;
-  const OWN = [SELF];
+  const OWN = [SELF, "sufi"]; // "sufi" = saved by this app's /form
   const sources = current.sources && current.sources.length ? current.sources : [SELF];
   if (!sources.some((t) => OWN.includes(t))) {
     const where = sources.map((t) => contactSync.LABEL[t] || t).join(" / ");
