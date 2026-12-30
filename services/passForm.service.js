@@ -13,7 +13,6 @@ const { APP_TAG } = require("../config/appTag");
 const contactService = require("./contact.service");
 
 const TAG = "sufi";
-const PERSONS = { Single: 1, Couple: 2 };
 
 // The active event of the dashboard, only while it is still running.
 const getOpenEvent = async () => {
@@ -68,7 +67,7 @@ const saveToContactBook = async ({ fullName, mobile, entryType, reference }) => 
     await Member.create({
       name: fullName,
       mobile,
-      relationship: entryType,
+      relationship: entryType === "Couple" ? "Couple" : "Single",
       references: [reference],
       source: "Sufi",
       sources: [TAG],
@@ -102,17 +101,17 @@ const PENDING_PASS = {
 // One submission per number at a time (double tap on Submit).
 const busy = new Set();
 
-const submit = async ({ fullName, mobile, entryType, reference }) => {
+const submit = async ({ fullName, mobile, entryType, persons: quantity, reference }) => {
   if (busy.has(mobile)) throw new AppError("Your form is already being submitted. Please wait.", 429);
   busy.add(mobile);
 
   try {
     const event = await getOpenEvent();
-    const quantity = PERSONS[entryType];
     const data = {
       fullName,
       whatsappNumber: mobile,
       entryType,
+      ...(entryType === "Manual" ? { persons: quantity } : {}),
       references: [reference],
       editionEventId: String(event._id),
     };
