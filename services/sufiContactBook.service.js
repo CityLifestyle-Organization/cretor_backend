@@ -1,7 +1,8 @@
 // services/sufiContactBook.service.js
 //
 // Everyone in the Sufi event's Guest List (added by /form, by an admin or by
-// import) is also kept in the Contact Book with the "sufi" tag.
+// import) is also kept in the Contact Book. Its edition tag comes from
+// eventTag.service.js.
 const Contact = require("../models/contact.model");
 const Member = require("../models/member.model");
 const { APP_TAG } = require("../config/appTag");
@@ -23,7 +24,7 @@ const saveToContactBook = async ({ fullName, mobile, entryType, references = [] 
       relationship: entryType === "Couple" ? "Couple" : "Single",
       references,
       source: "Sufi",
-      sources: [TAG],
+      sources: [APP_TAG],
     });
     return;
   }
@@ -35,7 +36,7 @@ const saveToContactBook = async ({ fullName, mobile, entryType, references = [] 
     { _id: member._id },
     {
       $set: {
-        sources: [...new Set([...sources, TAG])],
+        sources: [...new Set([...sources.filter((x) => x !== TAG), APP_TAG])],
         references: [...saved, ...references.filter((r) => !have.has(String(r).trim().toLowerCase()))],
       },
     }
@@ -44,6 +45,10 @@ const saveToContactBook = async ({ fullName, mobile, entryType, references = [] 
 
 // Adds the Sufi guests that are not under the Sufi tag yet.
 const syncSufiGuests = async () => {
+  // Rows saved under the old "Sufi" tab move to this app's own tab.
+  await Member.updateMany({ sources: TAG }, { $addToSet: { sources: APP_TAG } });
+  await Member.updateMany({ sources: TAG }, { $pull: { sources: TAG } });
+
   const guests = await Contact.find({
     editionEventId: { $in: SIMPLE_EVENT_IDS },
     isDeleted: { $ne: true },
@@ -53,7 +58,7 @@ const syncSufiGuests = async () => {
     .lean();
   if (!guests.length) return;
 
-  const tagged = new Set(await Member.distinct("mobile", { sources: TAG, mobileStatus: "valid" }));
+  const tagged = new Set(await Member.distinct("mobile", { mobileStatus: "valid" }));
 
   for (const guest of guests) {
     const mobile = toLocalMobileNumber(guest.whatsappNumber);

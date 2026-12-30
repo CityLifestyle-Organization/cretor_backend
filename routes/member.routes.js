@@ -29,6 +29,14 @@ const parseMemberFormData = (req, res, next) => {
 // Static paths first so they are never read as an :id.
 router.get("/professions", protect, memberController.getProfessions);
 router.get("/references", protect, memberController.getReferences);
+router.get("/event-tags", protect, async (req, res, next) => {
+  try {
+    const data = await require("../services/eventTag.service").getEventTags();
+    return res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+});
 // Needs Fix tools: download the rows as CSV / delete them in bulk.
 router.get("/export", protect, memberController.exportMembers);
 router.post("/bulk-delete", protect, memberController.bulkDeleteNeedsFix);

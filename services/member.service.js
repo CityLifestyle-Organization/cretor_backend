@@ -9,6 +9,7 @@ const Member = require("../models/member.model");
 const Contact = require("../models/contact.model");
 const CompanyCategory = require("../models/companycategory.model");
 const Event = require("../models/event.model");
+const { withEventTag, attachEventTags } = require("./eventTag.service");
 const AppError = require("../utils/AppError");
 const { toReferenceList } = require("../utils/splitReferences");
 const { normalizeInstagramId, isValidInstagramId, parseInstagramLink } = require("../utils/normalizeInstagramId");
@@ -717,6 +718,11 @@ const buildMemberQuery = (
     });
   }
 
+  // Event (edition) tag dropdown.
+  if (query.eventTag) {
+    and.push({ mobile: { $in: query.eventTagMobiles || [] } });
+  }
+
   if (query.memberStatus) {
     filter.memberStatus = new RegExp(`^${escapeRegex(String(query.memberStatus).trim())}$`, "i");
   }
@@ -771,7 +777,7 @@ const getAllMembers = async (query = {}) => {
   const blockedRules = await getBlockedRules();
   const blockedMatch = blockedMemberMatch(blockedRules);
   const guestPresence = await getGuestListPresence(activeEventIds);
-  const filter = buildMemberQuery(query, activeEventIds, blockedRules, guestPresence.mobiles);
+  const filter = buildMemberQuery(await withEventTag(query), activeEventIds, blockedRules, guestPresence.mobiles);
   const notBlocked = blockedMatch ? { $nor: blockedMatch.$or } : {};
 
   const [rows, total] = await Promise.all([
@@ -819,6 +825,7 @@ const getAllMembers = async (query = {}) => {
       : guestPresence.byMobile.get(String(m.mobile || "").trim()) || [];
     return { ...m, currentMovedTo: [...fromMoved, ...fromGuestList] };
   });
+  await attachEventTags(data);
   // Block List flag (same mobile number as a blocked person).
   await require("./blocklist.service").attachBlockedFlag(data, (m) => [m.mobile], (m) => m.name);
 
@@ -893,7 +900,7 @@ const resolveMembers = async ({ ids, selectAll, filters }) => {
     const activeIds = await getActiveEventIds();
     const presence = await getGuestListPresence(activeIds);
     return Member.find(
-      buildMemberQuery(filters || {}, activeIds, await getBlockedRules(), presence.mobiles)
+      buildMemberQuery(await withEventTag(filters || {}), activeIds, await getBlockedRules(), presence.mobiles)
     );
   }
 
@@ -1388,7 +1395,7 @@ const deleteNeedsFixMembers = async (body = {}) => {
 
   if (body.selectAll) {
     const activeEventIds = await getActiveEventIds();
-    filter = buildMemberQuery({ ...(body.filters || {}), moved: "needsFix" }, activeEventIds);
+    filter = buildMemberQuery(await withEventTag({ ...(body.filters || {}), moved: "needsFix" }), activeEventIds);
   } else {
     const ids = Array.isArray(body.ids) ? body.ids.filter((id) => mongoose.Types.ObjectId.isValid(id)) : [];
     if (ids.length === 0) throw new AppError("Select at least one member", 400);
@@ -1420,7 +1427,7 @@ const EXPORT_HEADERS = [
 const buildExportRows = async (query = {}) => {
   const activeEventIds = await getActiveEventIds();
   const filter = buildMemberQuery(
-    query,
+    await withEventTag(query),
     activeEventIds,
     query.moved === "blocked" ? await getBlockedRules() : null,
     (await getGuestListPresence(activeEventIds)).mobiles
