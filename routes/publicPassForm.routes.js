@@ -23,6 +23,9 @@ const limit = publicRateLimit({
   max: Number(process.env.PASS_FORM_LIMIT_PER_HOUR) || 60,
 });
 
+// Same two choices as the Guest List form for this event.
+const REFERENCES = ["ArtBook", "City Lifestyle"];
+
 const clean = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 
 router.get("/", requireOpen, async (req, res, next) => {
@@ -54,7 +57,7 @@ router.post("/", requireOpen, limit, async (req, res, next) => {
       throw new AppError(`Persons must be a whole number between 1 and ${max}.`, 400);
     }
     const persons = entryType === "Manual" ? typed : entryType === "Couple" ? 2 : 1;
-    if (!reference || reference.length > 60) throw new AppError("Please enter a reference.", 400);
+    if (!REFERENCES.includes(reference)) throw new AppError("Please choose a Reference.", 400);
 
     const data = await passFormService.submit({ fullName, mobile, entryType, persons, reference });
     return res.status(201).json({ success: true, data });

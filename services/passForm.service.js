@@ -38,23 +38,9 @@ const pickTicketType = async (eventId, quantity) => {
   );
 };
 
-// Reference names already used in this event's Guest List.
 const getInfo = async () => {
   const event = await getOpenEvent();
-  const all = await Contact.distinct("references", {
-    editionEventId: event._id,
-    isDeleted: { $ne: true },
-    historyOnly: { $ne: true },
-  });
-  const unique = new Map();
-  for (const raw of all) {
-    const name = String(raw || "").trim();
-    if (name && !unique.has(name.toLowerCase())) unique.set(name.toLowerCase(), name);
-  }
-  return {
-    eventTitle: event.title,
-    references: [...unique.values()].sort((a, b) => a.localeCompare(b)),
-  };
+  return { eventTitle: event.title };
 };
 
 // Never creates a second row for a number and never overwrites saved details.
