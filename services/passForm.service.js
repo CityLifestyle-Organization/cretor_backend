@@ -1,24 +1,27 @@
 // services/passForm.service.js
 //
 // Public /form page: Full Name, Number, Entry Type, Reference -> the person is
-// saved in the active event's Guest List (approved), the pass is sent at once,
+// saved in the Sufi event's Guest List (approved), the pass is sent at once,
 // and the person is added to the Contact Book with the "sufi" tag.
 const Contact = require("../models/contact.model");
-const Member = require("../models/member.model");
 const Booking = require("../models/booking.model");
 const TicketType = require("../models/ticketType.model");
 const AppError = require("../utils/AppError");
-const { getDefaultEvent } = require("../utils/defaultEvent");
-const { APP_TAG } = require("../config/appTag");
+const Event = require("../models/event.model");
+const { SIMPLE_EVENT_IDS } = require("../config/simpleEvents");
 const contactService = require("./contact.service");
+const { saveToContactBook } = require("./sufiContactBook.service");
 
-const TAG = "sufi";
 
-// The active event of the dashboard, only while it is still running.
+// This form is ONLY for the Sufi event, whichever event is active in the dashboard.
 const getOpenEvent = async () => {
-  const event = await getDefaultEvent();
+  const event = await Event.findOne({
+    _id: { $in: SIMPLE_EVENT_IDS },
+    isActive: true,
+    isDeleted: { $ne: true },
+  }).lean();
   if (!event || new Date(event.endDateTime) < new Date()) {
-    throw new AppError("There is no active event right now.", 410);
+    throw new AppError("Registration for this event is closed.", 410);
   }
   return event;
 };
@@ -41,38 +44,6 @@ const pickTicketType = async (eventId, quantity) => {
 const getInfo = async () => {
   const event = await getOpenEvent();
   return { eventTitle: event.title };
-};
-
-// Never creates a second row for a number and never overwrites saved details.
-const saveToContactBook = async ({ fullName, mobile, entryType, reference }) => {
-  const member = await Member.findOne({ mobile, mobileStatus: "valid" })
-    .select("sources references")
-    .lean();
-
-  if (!member) {
-    await Member.create({
-      name: fullName,
-      mobile,
-      relationship: entryType === "Couple" ? "Couple" : "Single",
-      references: [reference],
-      source: "Sufi",
-      sources: [TAG],
-    });
-    return;
-  }
-
-  const sources = member.sources && member.sources.length ? member.sources : [APP_TAG];
-  const references = member.references || [];
-  const known = references.some((r) => String(r).trim().toLowerCase() === reference.toLowerCase());
-  await Member.updateOne(
-    { _id: member._id },
-    {
-      $set: {
-        sources: [...new Set([...sources, TAG])],
-        references: known ? references : [...references, reference],
-      },
-    }
-  );
 };
 
 const ALREADY = {
@@ -124,7 +95,7 @@ const submit = async ({ fullName, mobile, entryType, persons: quantity, referenc
     }
 
     try {
-      await saveToContactBook({ fullName, mobile, entryType, reference });
+      await saveToContactBook({ fullName, mobile, entryType, references: [reference] });
     } catch (error) {
       console.error("Pass form: could not save to Contact Book:", error.message);
     }

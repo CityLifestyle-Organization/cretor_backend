@@ -749,6 +749,11 @@ const buildMemberQuery = (
 };
 
 const getAllMembers = async (query = {}) => {
+  // Sufi event guests -> Contact Book "Sufi" tag (before the list and tab counts are read).
+  await require("./sufiContactBook.service")
+    .syncSufiGuests()
+    .catch((error) => console.error("Sufi Contact Book sync failed:", error.message));
+
   // The contacts of the other two apps are copied in (first time: wait, later: in the background).
   await contactSync.ensureFresh();
 

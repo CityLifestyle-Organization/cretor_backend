@@ -4,4 +4,4 @@ const SIMPLE_EVENT_IDS = ["6b3489917dd05303b31fba0b"]; // New Year's Eve Sufi Ni
 
 const isSimpleEvent = (id) => SIMPLE_EVENT_IDS.includes(String(id || ""));
 
-module.exports = { isSimpleEvent };
+module.exports = { isSimpleEvent, SIMPLE_EVENT_IDS };
