@@ -13,6 +13,7 @@ const Booking = require("../models/booking.model");
 const Event = require("../models/event.model");
 const TicketType = require("../models/ticketType.model");
 const AppError = require("../utils/AppError");
+const { isSimpleEvent } = require("../config/simpleEvents");
 const whatsappService = require("./whatsapp.service");
 const buildInvitationBodyParams = require("../utils/buildInvitationBodyParams");
 const generateQrCode = require("../utils/generateQrCode");
@@ -190,6 +191,7 @@ const getPublicInvitation = async (invitationId) => {
     ticketName: ticketType?.ticketName || "",
     event: {
       title: event.title,
+      simplePass: isSimpleEvent(event._id),
       image: event.image,
       // Pass look of THIS event (Create / Edit Event -> tab 2). "" = the website default.
       passBackground: {

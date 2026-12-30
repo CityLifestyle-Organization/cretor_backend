@@ -1,3 +1,4 @@
+const { isSimpleEvent } = require("../config/simpleEvents");
 const { body, validationResult } = require("express-validator");
 const { parseInstagramLink } = require("../utils/normalizeInstagramId");
 const {
@@ -51,7 +52,11 @@ const instagramRule = (field, label, { coupleOnly = false } = {}) =>
     .customSanitizer((value) => parseInstagramLink(value) || "");
 
 const contactExtraFieldValidation = [
-  body("area").trim().notEmpty().withMessage("Area is required"),
+  body("area")
+    .if((value, { req }) => !isSimpleEvent(req.body.editionEventId))
+    .trim()
+    .notEmpty()
+    .withMessage("Area is required"),
   instagramRule("instagramId", "Instagram Link"),
   instagramRule("spouseInstagramId", "Spouse Instagram Link", {
     coupleOnly: true,
@@ -110,6 +115,7 @@ const createContactValidation = [
   // (case-insensitive, within this same contact) is the model's job,
   // not this validator's.
   body("references")
+    .if((value, { req }) => !isSimpleEvent(req.body.editionEventId))
     .isArray({ min: 1 })
     .withMessage("At least one Reference is required"),
 
