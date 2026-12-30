@@ -9,11 +9,12 @@ const getEventTags = async () => {
   return names.filter(Boolean).sort((a, b) => a.localeCompare(b));
 };
 
-// Adds the numbers of the picked tag to the list filters.
+// Adds the numbers of the picked tags to the list filters. Several tags are
+// joined with "|~|"; a contact with ANY of them matches.
 const withEventTag = async (query = {}) => {
   if (!query.eventTag) return query;
   const numbers = await Contact.distinct("whatsappNumber", {
-    editionName: String(query.eventTag),
+    editionName: { $in: String(query.eventTag).split("|~|").filter(Boolean) },
     isDeleted: { $ne: true },
   });
   return { ...query, eventTagMobiles: numbers.map(toLocalMobileNumber).filter(Boolean) };
