@@ -105,6 +105,8 @@ const findReferencesForBooking = async (booking) => {
       whatsappNumber: new RegExp(`${last10}$`),
       isDeleted: { $ne: true },
       historyOnly: { $ne: true },
+      // Simple event: only the reference chosen in THIS event's Guest List.
+      ...(isSimpleEvent(booking.eventId) ? { editionEventId: booking.eventId } : {}),
     })
       .select("fullName spouseName references")
       .lean();
@@ -115,6 +117,8 @@ const findReferencesForBooking = async (booking) => {
       withRefs.find((c) => c.spouseName && isSamePerson(c.spouseName, booking.name)) ||
       withRefs[0];
     if (best) return toReferenceList(best.references);
+
+    if (isSimpleEvent(booking.eventId)) return [];
 
     const members = await Member.find({ mobile: last10 }).select("name references").lean();
     const memberWithRefs = members.filter(
