@@ -165,7 +165,7 @@ const HEADER_ALIASES = {
   reference1: ["reference", "reference1"],
   reference2: ["reference2"],
   reference3: ["reference3"],
-  source: ["source"],
+  source: ["source", "sourcenote"],
   remark: ["remark", "remarks"],
   memberStatus: ["status"],
   designation: ["designation", "companydesignation"],
@@ -1414,7 +1414,7 @@ const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
 
 const EXPORT_HEADERS = [
   "#", "Name", "Contact", "Email", "Profession", "Company / Brand", "Objective",
-  "Area", "City", "State", "Reference", "Reference 2", "Reference 3", "Source",
+  "Area", "City", "State", "Reference", "Reference 2", "Reference 3", "Source Note", "Source App", "Event Tags", "Guest List",
   "Remark", "Status", "Company Designation", "Address", "Instagram Link",
   "Relationship", "Spouse Name", "Spouse Mobile", "Spouse Instagram Link",
   "Spouse Profession", "Problem", "Problem Type",
@@ -1447,6 +1447,22 @@ const buildExportRows = async (query = {}) => {
     .collation({ locale: "en", strength: 2 })
     .lean();
 
+  // The same Source, Event Tags and Guest List values as on the screen.
+  await attachEventTags(members);
+  const presence = (await getGuestListPresence(activeEventIds)).byMobile;
+  const activeSet = new Set(activeEventIds.map(String));
+  const { APP_TAG } = require("../config/appTag");
+  const { LABEL } = require("../config/remoteDbs");
+  const sourceApps = (m) =>
+    (m.sources && m.sources.length ? m.sources : [APP_TAG]).map((t) => LABEL[t] || t).join(", ");
+  const guestList = (m) => {
+    const moved = m.movedTo || [];
+    let current = moved.filter((x) => activeSet.has(String(x.eventId)));
+    if (!current.length) current = presence.get(String(m.mobile || "").trim()) || [];
+    if (current.length) return `In ${[...new Set(current.map((x) => x.editionName))].join(", ")}`;
+    return moved.length ? `Past: ${moved[moved.length - 1].editionName}` : "Not in Guest List";
+  };
+
   const rows = members.map((m, index) => {
     const refs = m.references || [];
     const typeLabel =
@@ -1468,6 +1484,9 @@ const buildExportRows = async (query = {}) => {
       // (the importer splits "A & B" into two references again).
       refs.slice(2).join(" & "),
       m.source,
+      sourceApps(m),
+      (m.eventTags || []).join(", "),
+      guestList(m),
       m.remark,
       m.memberStatus,
       m.designation,
