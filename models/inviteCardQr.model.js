@@ -11,6 +11,9 @@ const inviteCardQrSchema = new mongoose.Schema(
     sourceType: { type: String, enum: ["inviteGuest"], default: "inviteGuest" },
     sourceId: { type: mongoose.Schema.Types.ObjectId, required: true },
 
+    // The guest's event.
+    eventId: { type: mongoose.Schema.Types.ObjectId, ref: "Event", default: null, index: true },
+
     // Copied from the guest so the scanner can show who is entering.
     name: { type: String, default: "", trim: true },
     mobileNumber: { type: String, default: "", trim: true },

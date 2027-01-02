@@ -69,6 +69,15 @@ const connectDB = async () => {
     } catch (indexError) {
       console.error("Could not update Contact indexes:", indexError.message);
     }
+    // ================= INVITATION CARDS: EVENT-WISE =================
+    // Guests / QRs / card design saved before this change have no event: they
+    // are given to the default event. The old "number unique" index is replaced
+    // by (event + number). Safe to run on every start.
+    try {
+      await require("../utils/migrateInvitesToEvent")();
+    } catch (migrateError) {
+      console.error("Could not make Invitation Cards event-wise:", migrateError.message);
+    }
   } catch (error) {
     console.error("========== FULL ERROR ==========");
     console.error(error);

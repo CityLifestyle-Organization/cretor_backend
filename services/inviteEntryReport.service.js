@@ -3,6 +3,7 @@
 // Entry Report -> "Invitation" tab: every Invitation QR Card that was scanned
 // at the gate, with how many people came in on it. Same row shape as the
 // Guest / Crew tabs, so the existing table shows it unchanged.
+const mongoose = require("mongoose");
 const InviteCardQr = require("../models/inviteCardQr.model");
 const User = require("../models/user.model");
 const Admin = require("../models/admin.model");
@@ -15,8 +16,12 @@ const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const toTenDigit = (v) => String(v || "").replace(/\D/g, "").slice(-10);
 
 // Admin sees every scan; a Checker only the scans he did himself (same rule as the other tabs).
-const buildFilter = ({ search, name, mobileNumber, invitationId, startDate, endDate }, currentUser) => {
+const buildFilter = ({ eventId, search, name, mobileNumber, invitationId, startDate, endDate }, currentUser) => {
   const filter = { scannedAt: { $ne: null } };
+  // ObjectId (not string): the same filter is used in aggregate().
+  if (mongoose.Types.ObjectId.isValid(String(eventId || ""))) {
+    filter.eventId = new mongoose.Types.ObjectId(String(eventId));
+  }
 
   if (currentUser && currentUser.role !== "admin") filter.scannedBy = currentUser._id;
 

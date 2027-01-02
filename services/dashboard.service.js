@@ -545,16 +545,15 @@ const getCrewCounts = async (eventId) => {
 };
 
 // Invitation QR Cards (card + unique QR sent on WhatsApp, scanned in the app's
-// "Invitation" tab). A card has no event of its own, so these numbers are the
-// same for every event: cards sent, cards scanned, people who came in on them
+// "Invitation" tab), for ONE event: cards sent, cards scanned, people who came in on them
 // (radio 1-5 chosen at the gate) and cards not scanned yet.
-const getInviteCounts = async () => {
+const getInviteCounts = async (eventId) => {
     const [sent, scanned, notScanned, people] = await Promise.all([
-        InviteCardQr.countDocuments({ status: "sent" }),
-        InviteCardQr.countDocuments({ scannedAt: { $ne: null } }),
-        InviteCardQr.countDocuments({ status: "sent", scannedAt: null }),
+        InviteCardQr.countDocuments({ eventId, status: "sent" }),
+        InviteCardQr.countDocuments({ eventId, scannedAt: { $ne: null } }),
+        InviteCardQr.countDocuments({ eventId, status: "sent", scannedAt: null }),
         InviteCardQr.aggregate([
-            { $match: { scannedAt: { $ne: null } } },
+            { $match: { eventId, scannedAt: { $ne: null } } },
             { $group: { _id: null, people: { $sum: "$guestsCount" } } },
         ]),
     ]);
@@ -601,7 +600,7 @@ const getInviteCounts = async () => {
             scannedEntries: 0,
             registeredNotScanned: 0,
             crew: await getCrewCounts(null),
-            invite: await getInviteCounts(),
+            invite: await getInviteCounts(null),
         };
     }
 
@@ -611,7 +610,7 @@ const getInviteCounts = async () => {
     // Attendance reminder answers (Yes / No / No response) for this event.
     const rsvp = await getRsvpSummary(activeEvent._id);
     const crew = await getCrewCounts(activeEvent._id);
-    const invite = await getInviteCounts();
+    const invite = await getInviteCounts(activeEvent._id);
 
     const todayBooking = await getTodayBooking(activeEvent._id);
     const todayPassResult = await getTodayPassBooking(activeEvent._id);

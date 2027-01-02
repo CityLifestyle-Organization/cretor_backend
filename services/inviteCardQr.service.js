@@ -32,7 +32,7 @@ const generateQrValue = async () => {
   throw new AppError("Could not generate a unique QR. Please retry.", 500);
 };
 
-const getOrCreate = async ({ sourceId, name = "", mobileNumber = "" }) => {
+const getOrCreate = async ({ sourceId, eventId = null, name = "", mobileNumber = "" }) => {
   const key = { sourceType: "inviteGuest", sourceId };
 
   const existing = await InviteCardQr.findOne(key);
@@ -47,7 +47,7 @@ const getOrCreate = async ({ sourceId, name = "", mobileNumber = "" }) => {
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      return await InviteCardQr.create({ ...key, name, mobileNumber, qrValue: await generateQrValue() });
+      return await InviteCardQr.create({ ...key, eventId, name, mobileNumber, qrValue: await generateQrValue() });
     } catch (error) {
       if (error.code !== 11000) throw error;
       const again = await InviteCardQr.findOne(key); // created by a parallel request
@@ -67,14 +67,15 @@ const isInviteQr = async (value) => {
 
 const testMode = () => String(process.env.QR_TEST_MODE || "").toLowerCase() === "true";
 
-// The card has no event of its own: the active event is used.
+// The QR belongs to its guest's event.
 const loadScannable = async (qrValue) => {
   const doc = await InviteCardQr.findOne({ qrValue: String(qrValue).trim() });
   if (!doc) throw new AppError("QR ticket not found.", 404);
 
-  const event = await Event.findOne({ isActive: true, isDeleted: { $ne: true } })
-    .sort({ startDateTime: -1 })
-    .lean();
+  const event = doc.eventId
+    ? await Event.findOne({ _id: doc.eventId, isDeleted: { $ne: true } }).lean()
+    : await Event.findOne({ isActive: true, isDeleted: { $ne: true } }).sort({ startDateTime: -1 }).lean();
+  if (doc.eventId && !event) throw new AppError("The event of this card no longer exists.", 400);
 
   if (event && !testMode() && event.endDateTime && new Date() > new Date(event.endDateTime)) {
     throw new AppError("This event has ended.", 400);

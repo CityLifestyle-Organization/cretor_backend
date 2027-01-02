@@ -96,7 +96,7 @@ const loadFallbackDesign = async () => {
 // checks `updatedAt`, so a new upload is picked up immediately.
 const caches = {}; // one cache per design key ("default" / "guest")
 
-const isGuest = (key) => key === "guest";
+const isGuest = (key) => key === "guest" || String(key).startsWith("guest:");
 const nameBase = (key) => (isGuest(key) ? cfg.GUEST.NAME : cfg.NAME);
 
 const getDesignAndStyle = async (key = "default") => {
@@ -293,10 +293,10 @@ const resolvePhotoBox = (saved = {}, override = {}) => {
 // Used by the public "guest card" link: the guest uploads a photo and types a
 // name; the photo is cropped to fill the admin's photo box (circle or
 // rectangle) and the name goes where the admin placed it.
-const generateGuestCard = async (rawName, photoBuffer) => {
-  if (!photoBuffer) return generateCard(rawName, {}, null, "guest");
+const generateGuestCard = async (rawName, photoBuffer, key = "guest") => {
+  if (!photoBuffer) return generateCard(rawName, {}, null, key);
 
-  const { design, saved } = await getDesignAndStyle("guest");
+  const { design, saved } = await getDesignAndStyle(key);
   const { width: W, height: H } = await sharp(design).metadata();
   const box = resolvePhotoBox(saved.photoBox || {});
 
@@ -331,12 +331,12 @@ const generateGuestCard = async (rawName, photoBuffer) => {
     .png()
     .toBuffer();
 
-  return generateCard(rawName, {}, withPhoto, "guest");
+  return generateCard(rawName, {}, withPhoto, key);
 };
 
 // Safe info for the public page (no admin data).
-const publicInfo = async () => {
-  const info = await designInfo("guest");
+const publicInfo = async (key = "guest") => {
+  const info = await designInfo(key);
   return {
     hasDesign: info.hasDesign,
     width: info.width,
@@ -349,8 +349,8 @@ const publicInfo = async () => {
 
 // The blank design (no photo / name) for the public page's live preview.
 // Downsized: it is only shown on screen; the download is generated at full size.
-const previewDesign = async () => {
-  const { design } = await getDesignAndStyle("guest");
+const previewDesign = async (key = "guest") => {
+  const { design } = await getDesignAndStyle(key);
   return sharp(design)
     .resize({ width: 1200, withoutEnlargement: true })
     .flatten({ background: "#ffffff" })

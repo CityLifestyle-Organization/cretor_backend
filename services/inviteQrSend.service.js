@@ -16,22 +16,15 @@ const uploadToLocal = require("../utils/localUpload.util");
 const whatsappService = require("./whatsapp.service");
 const { generateCard } = require("./inviteCard.service"); // existing, unchanged
 const { getOrCreate } = require("./inviteCardQr.service");
-const { getDefaultEvent } = require("../utils/defaultEvent");
+const { resolveInviteEvent, designKey } = require("../utils/inviteEvent");
 const { resolveWaVars, DEFAULT_INVITE_CARD_VARS } = require("../utils/waTemplateVars");
 const { buildEventVarMap, getEventTemplate } = require("../utils/eventWaVars");
 const { buildQrCardPng } = require("../utils/inviteQrStrip");
 
-// The message of the ACTIVE EVENT wins (Create / Edit Event -> tab 2 "Invitation card message":
+// The message of the SELECTED EVENT wins (Create / Edit Event -> tab 2 "Invitation card message":
 // template, language and variables). It must be an approved image-header template, because the
 // card + QR is sent as its header image. Blank on the event = the .env template below.
-const getTemplate = async () => {
-  let event = null;
-  try {
-    event = await getDefaultEvent();
-  } catch (error) {
-    console.error("Invite QR card: could not read the active event:", error?.message || error);
-  }
-
+const getTemplate = async (event) => {
   const own = event ? getEventTemplate(event, "InviteCard") : null;
   if (own) return { name: own.name, language: own.language, event };
 
@@ -62,11 +55,12 @@ const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /* ------------------------------ list ------------------------------ */
 // Guests come from the Invitation Cards list (read only); the QR + QR-send
 // status of each is merged in.
-const list = async ({ page = 1, limit = 10, search = "", status = "" }) => {
+const list = async ({ page = 1, limit = 10, search = "", status = "", eventId: picked }) => {
   const p = Math.max(1, Number(page) || 1);
   const l = Math.min(100000, Math.max(1, Number(limit) || 10));
 
-  const filter = {};
+  const eventId = (await resolveInviteEvent(picked))?._id || null;
+  const filter = { eventId };
   if (search && String(search).trim()) {
     const s = escapeRegex(String(search).trim());
     filter.$or = [{ name: new RegExp(s, "i") }, { mobileNumber: new RegExp(s) }];
@@ -74,19 +68,19 @@ const list = async ({ page = 1, limit = 10, search = "", status = "" }) => {
 
   if (["sending", "sent", "failed", "scanned"].includes(status)) {
     const qrFilter = status === "scanned" ? { scannedAt: { $ne: null } } : { status };
-    const ids = await InviteCardQr.find(qrFilter).distinct("sourceId");
+    const ids = await InviteCardQr.find({ eventId, ...qrFilter }).distinct("sourceId");
     filter._id = { $in: ids };
   } else if (status === "pending") {
-    const done = await InviteCardQr.find({ status: { $in: ["sending", "sent", "failed"] } }).distinct("sourceId");
+    const done = await InviteCardQr.find({ eventId, status: { $in: ["sending", "sent", "failed"] } }).distinct("sourceId");
     filter._id = { $nin: done };
   }
 
   const [guests, total, totalGuests, grouped, scanned] = await Promise.all([
     InviteGuest.find(filter).sort({ createdAt: -1, _id: -1 }).skip((p - 1) * l).limit(l).select("name mobileNumber").lean(),
     InviteGuest.countDocuments(filter),
-    InviteGuest.estimatedDocumentCount(),
-    InviteCardQr.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
-    InviteCardQr.countDocuments({ scannedAt: { $ne: null } }),
+    InviteGuest.countDocuments({ eventId }),
+    InviteCardQr.aggregate([{ $match: { eventId } }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
+    InviteCardQr.countDocuments({ eventId, scannedAt: { $ne: null } }),
   ]);
 
   const qrs = await InviteCardQr.find({ sourceType: "inviteGuest", sourceId: { $in: guests.map((g) => g._id) } }).lean();
@@ -119,10 +113,10 @@ const list = async ({ page = 1, limit = 10, search = "", status = "" }) => {
 
 /* ------------------------------ send ------------------------------ */
 const sendOne = async (guest, template) => {
-  const qr = await getOrCreate({ sourceId: guest._id, name: guest.name, mobileNumber: guest.mobileNumber });
+  const qr = await getOrCreate({ sourceId: guest._id, eventId: guest.eventId, name: guest.name, mobileNumber: guest.mobileNumber });
 
   // the existing invitation card (name on the design) ...
-  const cardJpg = await generateCard(guest.name);
+  const cardJpg = await generateCard(guest.name, {}, null, designKey(guest.eventId));
   // ... + this guest's unique QR strip under it
   const png = await buildQrCardPng(cardJpg, qr.qrValue);
 
@@ -193,16 +187,17 @@ const runQueue = async (ids, template) => {
 };
 
 // POST /send  { ids?: [], all?: true, includeSent?: false }
-const send = async ({ ids, all, includeSent = false }) => {
-  const template = await getTemplate();
+const send = async ({ ids, all, includeSent = false, eventId: picked }) => {
+  const event = await resolveInviteEvent(picked);
+  const template = await getTemplate(event);
   if (workerRunning) throw new AppError("QR cards are already being sent. Please wait for it to finish.", 409);
 
-  const guestFilter = {};
+  const guestFilter = { eventId: event?._id || null };
   if (!all) {
     if (!Array.isArray(ids) || !ids.length) throw new AppError("Select at least one guest.", 400);
     guestFilter._id = { $in: ids };
   }
-  const guests = await InviteGuest.find(guestFilter).select("_id name mobileNumber").sort({ createdAt: 1 }).lean();
+  const guests = await InviteGuest.find(guestFilter).select("_id name mobileNumber eventId").sort({ createdAt: 1 }).lean();
 
   // skip guests that already got their QR card (unless includeSent)
   const sentIds = includeSent
@@ -213,7 +208,7 @@ const send = async ({ ids, all, includeSent = false }) => {
 
   // mark as "sending" (creates the QR of every guest right now)
   for (const g of queue) {
-    const qr = await getOrCreate({ sourceId: g._id, name: g.name, mobileNumber: g.mobileNumber });
+    const qr = await getOrCreate({ sourceId: g._id, eventId: g.eventId, name: g.name, mobileNumber: g.mobileNumber });
     await InviteCardQr.updateOne({ _id: qr._id }, { $set: { status: "sending", error: "" } });
   }
 
@@ -234,7 +229,9 @@ const resetStuck = async () => {
 
 // A sample card with a SAMPLE QR (not saved anywhere) so the admin can see the layout.
 // styleOverride = name position / size / colour the admin is trying in the preview popup.
-const preview = async (name, styleOverride = {}) =>
-  buildQrCardPng(await generateCard(name, styleOverride), "12345678");
+const preview = async (name, styleOverride = {}, picked) => {
+  const key = designKey((await resolveInviteEvent(picked))?._id);
+  return buildQrCardPng(await generateCard(name, styleOverride, null, key), "12345678");
+};
 
 module.exports = { list, send, resetStuck, preview };

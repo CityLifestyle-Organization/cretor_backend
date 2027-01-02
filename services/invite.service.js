@@ -8,7 +8,7 @@ const { normalizeMobileNumber } = require("../utils/normalizeMobileNumber");
 const uploadToLocal = require("../utils/localUpload.util");
 const whatsappService = require("./whatsapp.service");
 const cardService = require("./inviteCard.service");
-const { getDefaultEvent } = require("../utils/defaultEvent");
+const { resolveInviteEvent, designKey } = require("../utils/inviteEvent");
 const { resolveWaVars, DEFAULT_INVITE_CARD_VARS } = require("../utils/waTemplateVars");
 const { buildEventVarMap, getEventTemplate } = require("../utils/eventWaVars");
 const { generateCard } = cardService;
@@ -62,12 +62,14 @@ const parseCsv = async (buffer) => {
 };
 
 // POST /import-csv  (?dryRun=true only checks the file)
-const importCsv = async (buffer, adminId, { dryRun = false } = {}) => {
+const importCsv = async (buffer, adminId, { dryRun = false, eventId: picked } = {}) => {
   if (!buffer) throw new AppError("Please choose a CSV file.", 400);
 
   const rows = await parseCsv(buffer);
   if (!rows.length) throw new AppError("The CSV has no guest rows.", 400);
   if (rows.length > 5000) throw new AppError("Maximum 5000 rows per CSV.", 400);
+
+  const eventId = (await resolveInviteEvent(picked))?._id || null;
 
   const seen = new Set();
   const valid = [];
@@ -90,7 +92,7 @@ const importCsv = async (buffer, adminId, { dryRun = false } = {}) => {
 
   const existing = new Set(
     (
-      await InviteGuest.find({ mobileNumber: { $in: [...seen] } })
+      await InviteGuest.find({ eventId, mobileNumber: { $in: [...seen] } })
         .select("mobileNumber")
         .lean()
     ).map((g) => g.mobileNumber)
@@ -101,7 +103,7 @@ const importCsv = async (buffer, adminId, { dryRun = false } = {}) => {
 
   if (!dryRun && fresh.length) {
     await InviteGuest.insertMany(
-      fresh.map((g) => ({ ...g, createdBy: adminId || undefined })),
+      fresh.map((g) => ({ ...g, eventId, createdBy: adminId || undefined })),
       { ordered: false }
     );
   }
@@ -135,14 +137,15 @@ const cleanGuestInput = ({ name, mobile }) => {
   return { name: cleanName, mobileNumber };
 };
 
-const create = async (body, adminId) => {
+const create = async (body, adminId, picked) => {
   const data = cleanGuestInput(body || {});
+  const eventId = (await resolveInviteEvent(picked))?._id || null;
 
-  if (await InviteGuest.exists({ mobileNumber: data.mobileNumber })) {
+  if (await InviteGuest.exists({ eventId, mobileNumber: data.mobileNumber })) {
     throw new AppError("This mobile number is already in the list.", 409);
   }
 
-  const guest = await InviteGuest.create({ ...data, createdBy: adminId || undefined });
+  const guest = await InviteGuest.create({ ...data, eventId, createdBy: adminId || undefined });
   return { success: true, message: "Guest added.", data: guest };
 };
 
@@ -156,7 +159,7 @@ const update = async (id, body) => {
   const data = cleanGuestInput(body || {});
 
   if (data.mobileNumber !== guest.mobileNumber) {
-    if (await InviteGuest.exists({ mobileNumber: data.mobileNumber, _id: { $ne: guest._id } })) {
+    if (await InviteGuest.exists({ eventId: guest.eventId, mobileNumber: data.mobileNumber, _id: { $ne: guest._id } })) {
       throw new AppError("This mobile number is already in the list.", 409);
     }
     // New number = a new person to send to.
@@ -173,11 +176,12 @@ const update = async (id, body) => {
 };
 
 // ---------------- list ----------------
-const list = async ({ page = 1, limit = 10, search = "", status = "" }) => {
+const list = async ({ page = 1, limit = 10, search = "", status = "", eventId: picked }) => {
   const p = Math.max(1, Number(page) || 1);
   const l = Math.min(100000, Math.max(1, Number(limit) || 10));
 
-  const filter = {};
+  const eventId = (await resolveInviteEvent(picked))?._id || null;
+  const filter = { eventId };
   if (status && ["pending", "sending", "sent", "failed"].includes(status)) {
     filter.status = status;
   }
@@ -189,7 +193,7 @@ const list = async ({ page = 1, limit = 10, search = "", status = "" }) => {
   const [items, total, grouped] = await Promise.all([
     InviteGuest.find(filter).sort({ createdAt: -1, _id: -1 }).skip((p - 1) * l).limit(l).lean(),
     InviteGuest.countDocuments(filter),
-    InviteGuest.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+    InviteGuest.aggregate([{ $match: { eventId } }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
   ]);
 
   await require("./blocklist.service").attachBlockedFlag(items, (g) => [g.mobileNumber], (g) => g.name);
@@ -236,18 +240,11 @@ const getEnvTemplate = () => {
   };
 };
 
-// The card message of the CURRENT ACTIVE EVENT (Create / Edit Event -> tab 2 "Invitation card
+// The card message of the SELECTED EVENT (Create / Edit Event -> tab 2 "Invitation card
 // message") wins - no .env change needed for a new event. Blank = the .env templates above.
 // The event template is an image-header (card) template; {{1}}, {{2}} ... follow the
 // variables listed on the event (blank = {{1}} guest name only).
-const getTemplate = async () => {
-  let event = null;
-  try {
-    event = await getDefaultEvent();
-  } catch (error) {
-    console.error("Invite card: could not read the active event:", error?.message || error);
-  }
-
+const getTemplate = async (event) => {
   const own = event ? getEventTemplate(event, "InviteCard") : null;
   if (own) {
     return { name: own.name, language: own.language, textOnly: false, event };
@@ -302,7 +299,7 @@ const sendOne = async (guest, template) => {
   }
 
   // CARD mode: the admin's uploaded design with this guest's name on it (JPG).
-  const fullJpg = await generateCard(guest.name);
+  const fullJpg = await generateCard(guest.name, {}, null, designKey(guest.eventId));
 
   // Send the card the SAME way the working QR-code template sends its image:
   // a PNG, saved under the "qr-codes" folder (that folder/format is already
@@ -385,15 +382,16 @@ const runQueue = async (ids, template) => {
 
 // POST /send  { ids?: [] , all?: true , includeSent?: false }
 // all=true  -> every pending + failed guest.
-const send = async ({ ids, all, includeSent = false }) => {
-  const template = await getTemplate(); // fails fast with a clear message
+const send = async ({ ids, all, includeSent = false, eventId: picked }) => {
+  const event = await resolveInviteEvent(picked);
+  const template = await getTemplate(event); // fails fast with a clear message
 
   if (workerRunning) {
     throw new AppError("Invitations are already being sent. Please wait for it to finish.", 409);
   }
 
   const wanted = includeSent ? ["pending", "failed", "sent"] : ["pending", "failed"];
-  const filter = { status: { $in: wanted } };
+  const filter = { eventId: event?._id || null, status: { $in: wanted } };
   if (!all) {
     if (!Array.isArray(ids) || !ids.length) {
       throw new AppError("Select at least one guest.", 400);

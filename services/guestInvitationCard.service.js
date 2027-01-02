@@ -17,6 +17,7 @@ const AppError = require("../utils/AppError");
 const uploadToLocal = require("../utils/localUpload.util");
 const whatsappService = require("./whatsapp.service");
 const { generateCard } = require("./inviteCard.service");
+const { designKey } = require("../utils/inviteEvent");
 const { resolveWaVars, DEFAULT_GUEST_CARD_VARS } = require("../utils/waTemplateVars");
 const { buildEventVarMap, getEventTemplate, getEventForPerson } = require("../utils/eventWaVars");
 
@@ -56,7 +57,7 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
     _id: { $in: contactIds },
     isDeleted: { $ne: true },
     historyOnly: { $ne: true },
-  }).select("fullName whatsappNumber");
+  }).select("fullName whatsappNumber editionEventId passEventId");
 
   const byId = new Map(contacts.map((c) => [String(c._id), c]));
   const results = [];
@@ -112,7 +113,7 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
 
       // The admin's uploaded design with this guest's name on it (JPG), sent
       // the same way the Invitation Cards page sends it: a JPG <= 1080px.
-      const fullJpg = await generateCard(contact.fullName);
+      const fullJpg = await generateCard(contact.fullName, {}, null, designKey(event?._id));
       const base1080 = sharp(fullJpg).resize({
         width: 1080,
         height: 1080,

@@ -4,10 +4,13 @@ const mongoose = require("mongoose");
 // on WhatsApp. Created by "Invitation Cards -> Import CSV".
 const inviteGuestSchema = new mongoose.Schema(
   {
+    // The event this guest is invited to.
+    eventId: { type: mongoose.Schema.Types.ObjectId, ref: "Event", default: null, index: true },
+
     name: { type: String, required: true, trim: true },
 
     // Canonical "91XXXXXXXXXX"
-    mobileNumber: { type: String, required: true, trim: true, unique: true },
+    mobileNumber: { type: String, required: true, trim: true },
 
     status: {
       type: String,
@@ -28,5 +31,8 @@ const inviteGuestSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// One number only once PER EVENT.
+inviteGuestSchema.index({ eventId: 1, mobileNumber: 1 }, { unique: true });
 
 module.exports = mongoose.model("InviteGuest", inviteGuestSchema);

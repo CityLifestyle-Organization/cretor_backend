@@ -6,6 +6,10 @@ const publicRateLimit = require("../middlewares/publicRateLimit.middleware");
 const asyncHandler = require("../utils/asyncHandler");
 const AppError = require("../utils/AppError");
 const cardService = require("../services/inviteCard.service");
+const { resolveInviteEvent, guestKey } = require("../utils/inviteEvent");
+
+// The link is /guest-card?event=<id>; without it the default event's card.
+const keyOf = async (req) => guestKey((await resolveInviteEvent(req.query.event))?._id);
 
 // PUBLIC (no login) - the page opened from the link the admin sends:
 //   GET  /info          -> is a card design ready? (+ where photo / name go)
@@ -23,7 +27,7 @@ router.get(
   "/info",
   asyncHandler(async (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ success: true, data: await cardService.publicInfo() });
+    res.json({ success: true, data: await cardService.publicInfo(await keyOf(req)) });
   })
 );
 
@@ -32,9 +36,10 @@ router.get(
 router.get(
   "/design-image",
   asyncHandler(async (req, res) => {
-    const info = await cardService.publicInfo();
+    const key = await keyOf(req);
+    const info = await cardService.publicInfo(key);
     if (!info.hasDesign) throw new AppError("The card is not ready yet.", 404);
-    const jpg = await cardService.previewDesign();
+    const jpg = await cardService.previewDesign(key);
     // The page asks with ?v=<version>, so a new upload gets a new URL.
     res.set("Content-Type", "image/jpeg").set("Cache-Control", "public, max-age=86400").send(jpg);
   })
@@ -52,10 +57,11 @@ router.post(
       throw new AppError("Please upload your photo (JPG or PNG).", 400);
     }
 
-    const info = await cardService.publicInfo();
+    const key = await keyOf(req);
+    const info = await cardService.publicInfo(key);
     if (!info.hasDesign) throw new AppError("The card is not ready yet. Please try later.", 404);
 
-    const jpg = await cardService.generateGuestCard(name, req.file.buffer);
+    const jpg = await cardService.generateGuestCard(name, req.file.buffer, key);
     res.set("Content-Type", "image/jpeg").set("Cache-Control", "no-store").send(jpg);
   })
 );
